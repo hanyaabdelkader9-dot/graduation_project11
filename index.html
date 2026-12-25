@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProcureVision</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">PV</div>
+      <div><strong>ProcureVision</strong><span>Transformer supply</span></div>
+    </div>
+    <nav>
+      <button class="nav-link active" data-view="dashboard">Dashboard</button>
+      <button class="nav-link" data-view="orders">Purchase orders</button>
+      <button class="nav-link" data-view="suppliers">Supplier analytics</button>
+    </nav>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">Procurement control tower</p>
+        <h1 id="page-title">Dashboard</h1>
+      </div>
+      <button class="primary" id="new-order-btn">+ New purchase order</button>
+    </header>
+
+    <section id="dashboard-view" class="view active">
+      <div class="metrics" id="metrics"></div>
+      <div class="grid">
+        <article class="card wide">
+          <div class="card-heading"><div><p class="eyebrow">Live portfolio</p><h2>Recent purchase orders</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Order</th><th>Component</th><th>Supplier</th><th>Lead time</th><th>Risk</th><th>Status</th></tr></thead><tbody id="recent-orders"></tbody></table></div>
+        </article>
+        <article class="card">
+          <p class="eyebrow">Risk watch</p>
+          <h2>Orders needing attention</h2>
+          <div id="risk-watch" class="risk-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="orders-view" class="view">
+      <article class="card">
+        <div class="card-heading"><div><p class="eyebrow">Traceability</p><h2>Purchase orders</h2></div>
+          <input id="order-search" type="search" placeholder="Search orders">
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Order</th><th>Component</th><th>Supplier</th><th>Lead time</th><th>Risk</th><th>Status</th></tr></thead><tbody id="orders-table"></tbody></table></div>
+      </article>
+    </section>
+
+    <section id="suppliers-view" class="view">
+      <article class="card">
+        <div class="card-heading"><div><p class="eyebrow">Category benchmarking</p><h2>Supplier performance</h2></div>
+          <select id="category-filter"><option value="All">All categories</option></select>
+        </div>
+        <div id="supplier-grid" class="supplier-grid"></div>
+      </article>
+    </section>
+  </main>
+
+  <dialog id="order-dialog">
+    <form id="order-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">Create request</p><h2>New purchase order</h2></div><button type="button" class="icon-btn" id="close-dialog" aria-label="Close">×</button></div>
+      <div class="form-grid">
+        <label>Project / transformer number<input name="project" required placeholder="TX-204"></label>
+        <label>Component category<select name="category" id="category-select" required></select></label>
+        <label>Supplier<select name="supplier" id="supplier-select" required></select></label>
+        <label>Required at factory date<input name="requiredDate" type="date" required></label>
+        <label>Quantity<input name="quantity" type="number" min="1" value="1" required></label>
+        <label>Notes<textarea name="notes" rows="3" placeholder="Specifications or constraints"></textarea></label>
+      </div>
+      <div id="prediction" class="prediction"></div>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save purchase order</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="detail-dialog">
+    <div id="order-detail"></div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
