@@ -82,6 +82,20 @@
     <div id="order-detail"></div>
   </dialog>
 
+  <noscript>
+    <p style="position:fixed;inset:20px 20px auto 250px;padding:12px;background:#feeceb;color:#7f1d1d;z-index:30">
+      JavaScript is disabled. Enable JavaScript to use this website.
+    </p>
+  </noscript>
+  <script>
+    window.addEventListener("error", function (event) {
+      if (!event.filename || !event.filename.endsWith("app.js")) return;
+      var banner = document.createElement("div");
+      banner.style.cssText = "position:fixed;inset:20px 20px auto 250px;padding:12px;background:#feeceb;color:#7f1d1d;z-index:30";
+      banner.textContent = "The website could not start: " + event.message;
+      document.body.appendChild(banner);
+    });
+  </script>
   <script src="app.js"></script>
 </body>
 </html>

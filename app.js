@@ -38,9 +38,9 @@ const riskClass = (risk) => `risk-${String(risk).toLowerCase()}`;
 function loadOrders() {
   try {
     const stored = JSON.parse(localStorage.getItem("procurevision-orders"));
-    return Array.isArray(stored) ? stored : structuredClone(seedOrders);
+    return Array.isArray(stored) ? stored : JSON.parse(JSON.stringify(seedOrders));
   } catch {
-    return structuredClone(seedOrders);
+    return JSON.parse(JSON.stringify(seedOrders));
   }
 }
 
