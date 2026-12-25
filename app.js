@@ -26,82 +26,170 @@ const seedOrders = [
   { id:"PO-1045", project:"TX-195", category:"Insulation materials", supplier:"Shield Insulation Co.", quantity:40, lead:16, risk:"Low", status:"Delivered", requiredDate:"2026-12-20", notes:"Lot traceability" }
 ];
 
-let orders = JSON.parse(localStorage.getItem("procurevision-orders") || "null") || seedOrders;
+const statusStages = ["Purchase request","Confirmed","In production","Shipped","Delivered"];
+const orderStatuses = ["Purchase request","Confirmed","In production","Shipped","Delivered"];
+
+let orders = loadOrders();
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;" }[c]));
-const riskClass = (risk) => `risk-${risk.toLowerCase()}`;
+const riskClass = (risk) => `risk-${String(risk).toLowerCase()}`;
 
-function save() { localStorage.setItem("procurevision-orders", JSON.stringify(orders)); }
+function loadOrders() {
+  try {
+    const stored = JSON.parse(localStorage.getItem("procurevision-orders"));
+    return Array.isArray(stored) ? stored : structuredClone(seedOrders);
+  } catch {
+    return structuredClone(seedOrders);
+  }
+}
+
+function save() {
+  localStorage.setItem("procurevision-orders", JSON.stringify(orders));
+}
 
 function populateFilters() {
-  $("#category-select").innerHTML = categories.map(c => `<option>${c}</option>`).join("");
-  $("#category-filter").insertAdjacentHTML("beforeend", categories.map(c => `<option>${c}</option>`).join(""));
+  $("#category-select").innerHTML = categories.map(c => `<option>${esc(c)}</option>`).join("");
+  $("#category-filter").innerHTML = `<option value="All">All categories</option>` + categories.map(c => `<option>${esc(c)}</option>`).join("");
   updateSuppliers();
 }
 
 function updateSuppliers() {
   const category = $("#category-select").value;
-  $("#supplier-select").innerHTML = suppliers
-    .filter(s => s.category === category)
-    .map(s => `<option>${s.name}</option>`).join("");
+  const available = suppliers.filter(s => s.category === category);
+  $("#supplier-select").innerHTML = available.map(s => `<option>${esc(s.name)}</option>`).join("");
   updatePrediction();
+}
+
+function supplierRisk(supplier) {
+  return supplier.reliability >= 94 ? "Low" : supplier.reliability >= 90 ? "Medium" : "High";
 }
 
 function updatePrediction() {
   const supplier = suppliers.find(s => s.name === $("#supplier-select").value);
-  if (!supplier) return;
-  const risk = supplier.reliability >= 94 ? "Low" : supplier.reliability >= 90 ? "Medium" : "High";
+  if (!supplier) {
+    $("#prediction").innerHTML = "<span class=\"muted\">Select a supplier to calculate an estimate.</span>";
+    return;
+  }
+  const risk = supplierRisk(supplier);
   $("#prediction").innerHTML = `<strong>Estimated lead time: ${supplier.lead} days</strong><br><span class="muted">Delivery risk: ${risk} · Supplier on-time record: ${supplier.reliability}%</span>`;
 }
 
-function render() {
-  const high = orders.filter(o => o.risk === "High").length;
-  const average = Math.round(orders.reduce((sum,o) => sum + o.lead,0) / Math.max(1,orders.length));
-  $("#metrics").innerHTML = `
-    <div class="metric"><span>Active orders</span><strong>${orders.filter(o=>o.status !== "Delivered").length}</strong></div>
-    <div class="metric"><span>Average lead time</span><strong>${average} days</strong></div>
-    <div class="metric"><span>High-risk orders</span><strong>${high}</strong></div>
-    <div class="metric"><span>Delivered</span><strong>${orders.filter(o=>o.status === "Delivered").length}</strong></div>`;
-
-  const rows = orders.slice().reverse().map(orderRow).join("");
-  $("#recent-orders").innerHTML = rows;
-  $("#orders-table").innerHTML = rows.replaceAll("<td></td>", "") || `<tr><td colspan="8" class="muted">No orders found</td></tr>`;
-  $("#risk-watch").innerHTML = orders.filter(o => o.risk !== "Low").slice(0,4).map(o =>
-    `<div class="risk-item"><strong>${esc(o.id)} · ${esc(o.project)}</strong><span>${esc(o.category)} · ${esc(o.risk)} risk · ${o.lead} days</span></div>`
-  ).join("") || `<span class="muted">No orders need attention.</span>`;
-  renderSuppliers();
+function orderRow(o) {
+  return `<tr><td><button class="link-btn" data-detail="${esc(o.id)}">${esc(o.id)}</button></td><td>${esc(o.category)}</td><td>${esc(o.supplier)}</td><td>${Number(o.lead)} days</td><td><span class="pill ${riskClass(o.risk)}">${esc(o.risk)}</span></td><td class="status">${esc(o.status)}</td></tr>`;
 }
 
-function orderRow(o) {
-  return `<tr><td><button class="link-btn" data-detail="${esc(o.id)}">${esc(o.id)}</button></td><td>${esc(o.category)}</td><td>${esc(o.supplier)}</td><td>${o.lead} days</td><td><span class="pill ${riskClass(o.risk)}">${esc(o.risk)}</span></td><td class="status">${esc(o.status)}</td></tr>`;
+function renderOrdersTable(term = "") {
+  const needle = term.trim().toLowerCase();
+  const filtered = orders.filter(o => Object.values(o).join(" ").toLowerCase().includes(needle)).slice().reverse();
+  $("#orders-table").innerHTML = filtered.length
+    ? filtered.map(orderRow).join("")
+    : `<tr><td colspan="6" class="muted">No orders found</td></tr>`;
 }
 
 function renderSuppliers() {
   const selected = $("#category-filter").value;
   const list = suppliers.filter(s => selected === "All" || s.category === selected);
-  $("#supplier-grid").innerHTML = list.map(s => `
+  $("#supplier-grid").innerHTML = list.length ? list.map(s => `
     <div class="supplier">
       <h3>${esc(s.name)}</h3><div class="category">${esc(s.category)}</div>
-      <div class="supplier-stats"><div><strong>${s.lead}d</strong><span>Avg. lead</span></div><div><strong>${s.reliability}%</strong><span>On time</span></div></div>
-    </div>`).join("");
+      <div class="supplier-stats"><div><strong>${s.lead}d</strong><span>Average lead</span></div><div><strong>${s.reliability}%</strong><span>On time</span></div></div>
+    </div>`).join("") : `<p class="muted">No suppliers found.</p>`;
+}
+
+function render() {
+  const high = orders.filter(o => o.risk === "High").length;
+  const average = orders.length ? Math.round(orders.reduce((sum,o) => sum + Number(o.lead),0) / orders.length) : 0;
+  $("#metrics").innerHTML = `
+    <div class="metric"><span>Active orders</span><strong>${orders.filter(o=>o.status !== "Delivered").length}</strong></div>
+    <div class="metric"><span>Average lead time</span><strong>${average} days</strong></div>
+    <div class="metric"><span>High-risk orders</span><strong>${high}</strong></div>
+    <div class="metric"><span>Delivered</span><strong>${orders.filter(o=>o.status === "Delivered").length}</strong></div>`;
+  $("#recent-orders").innerHTML = orders.slice().reverse().slice(0,6).map(orderRow).join("");
+  $("#risk-watch").innerHTML = orders.filter(o => o.risk !== "Low").slice(0,4).map(o =>
+    `<button class="risk-item risk-watch-button" data-detail="${esc(o.id)}"><strong>${esc(o.id)} · ${esc(o.project)}</strong><span>${esc(o.category)} · ${esc(o.risk)} risk · ${o.lead} days</span></button>`
+  ).join("") || `<span class="muted">No orders need attention.</span>`;
+  renderOrdersTable($("#order-search").value);
+  renderSuppliers();
+}
+
+function qrUrl(identifier) {
+  const target = `${location.origin}${location.pathname}#order=${encodeURIComponent(identifier)}`;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(target)}`;
 }
 
 function openOrderDetail(id) {
-  const o = orders.find(x => x.id === id);
-  if (!o) return;
-  const qrData = encodeURIComponent(`${location.origin}${location.pathname}#order=${o.id}`);
+  const order = orders.find(x => x.id === id);
+  if (!order) return;
+  const stageIndex = orderStatuses.indexOf(order.status);
   $("#order-detail").innerHTML = `
-    <div class="detail-top"><div><p class="eyebrow">Order traceability</p><h2>${esc(o.id)} · ${esc(o.project)}</h2></div><button class="icon-btn" id="close-detail">×</button></div>
-    <div class="qr-row">
-      <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${qrData}" alt="QR code for ${esc(o.id)}">
-      <div><strong>${esc(o.category)}</strong><p class="muted">${esc(o.supplier)} · Quantity ${o.quantity}</p><p>Required at factory: ${esc(o.requiredDate)}</p><p>${esc(o.notes || "No notes")}</p></div>
+    <div class="detail-top">
+      <div><p class="eyebrow">Order traceability</p><h2>${esc(order.id)} · ${esc(order.project)}</h2></div>
+      <button type="button" class="icon-btn" id="close-detail" aria-label="Close">×</button>
     </div>
-    <h3>Milestones</h3><div class="milestones">
-      ${["Purchase request","Supplier confirmed","In production","Shipped","Delivered"].map((m,i) => `<div class="milestone"><span>${m}</span><strong>${i < ["Confirmed","In production","Shipped","Delivered"].indexOf(o.status)+1 ? "Complete" : "Pending"}</strong></div>`).join("")}
+    <div class="qr-row">
+      <img src="${qrUrl(order.id)}" alt="QR code for ${esc(order.id)}" referrerpolicy="no-referrer">
+      <div>
+        <strong>${esc(order.category)}</strong>
+        <p class="muted">${esc(order.supplier)} · Quantity ${esc(order.quantity)}</p>
+        <p>Required at factory: ${esc(order.requiredDate)}</p>
+        <p>${esc(order.notes || "No notes")}</p>
+        <button type="button" class="secondary" id="copy-order">Copy order identifier</button>
+      </div>
+    </div>
+    <h3>Milestones</h3>
+    <div class="milestones">
+      ${statusStages.map((stage,i) => `
+        <div class="milestone ${i <= stageIndex ? "complete" : ""}">
+          <span>${stage}</span><strong>${i <= stageIndex ? "Complete" : "Pending"}</strong>
+        </div>`).join("")}
+    </div>
+    <label class="status-update">Update order status
+      <select id="status-select">${orderStatuses.map(status => `<option ${status === order.status ? "selected" : ""}>${status}</option>`).join("")}</select>
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="delete-order">Delete order</button>
+      <button type="button" class="primary" id="save-status">Save status</button>
     </div>`;
-  $("#detail-dialog").showModal();
+  if (!$("#detail-dialog").open) $("#detail-dialog").showModal();
   $("#close-detail").onclick = () => $("#detail-dialog").close();
+  $("#copy-order").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(order.id);
+      showToast(`${order.id} copied`);
+    } catch {
+      showToast(order.id);
+    }
+  };
+  $("#save-status").onclick = () => {
+    order.status = $("#status-select").value;
+    save();
+    render();
+    openOrderDetail(order.id);
+    showToast("Order status updated");
+  };
+  $("#delete-order").onclick = () => {
+    if (!confirm(`Delete ${order.id}?`)) return;
+    orders = orders.filter(o => o.id !== order.id);
+    save();
+    render();
+    $("#detail-dialog").close();
+    showToast("Order deleted");
+  };
+}
+
+function showToast(message) {
+  let toast = $("#toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "toast";
+    toast.className = "toast";
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove("show"), 2200);
 }
 
 document.querySelectorAll(".nav-link").forEach(button => button.addEventListener("click", () => {
@@ -113,37 +201,54 @@ document.querySelectorAll(".nav-link").forEach(button => button.addEventListener
 }));
 
 $("#new-order-btn").onclick = () => {
-  const date = new Date(Date.now()+1000*60*60*24*45).toISOString().slice(0,10);
-  $("#order-form").elements.requiredDate.value = date;
+  $("#order-form").elements.requiredDate.value = new Date(Date.now()+1000*60*60*24*45).toISOString().slice(0,10);
   $("#order-dialog").showModal();
 };
-$("#close-dialog").onclick = $("#cancel-dialog").onclick = () => $("#order-dialog").close();
+$("#close-dialog").onclick = () => $("#order-dialog").close();
+$("#cancel-dialog").onclick = () => $("#order-dialog").close();
 $("#category-select").onchange = updateSuppliers;
 $("#supplier-select").onchange = updatePrediction;
 $("#category-filter").onchange = renderSuppliers;
-$("#order-search").oninput = (e) => {
-  const term = e.target.value.toLowerCase();
-  $("#orders-table").innerHTML = orders.filter(o => Object.values(o).join(" ").toLowerCase().includes(term)).reverse().map(orderRow).join("");
-};
+$("#order-search").oninput = (e) => renderOrdersTable(e.target.value);
 
 $("#order-form").addEventListener("submit", (e) => {
-  e.preventEvent?.();
   e.preventDefault();
   const data = new FormData(e.target);
   const supplier = suppliers.find(s => s.name === data.get("supplier"));
-  const risk = supplier.reliability >= 94 ? "Low" : supplier.reliability >= 90 ? "Medium" : "High";
-  const next = Math.max(...orders.map(o => Number(o.id.split("-")[1]))) + 1;
-  orders.push({
-    id:`PO-${next}`, project:data.get("project"), category:data.get("category"), supplier:data.get("supplier"),
-    quantity:Number(data.get("quantity")), lead:supplier.lead, risk, status:"Confirmed",
-    requiredDate:data.get("requiredDate"), notes:data.get("notes")
-  });
-  save(); render(); $("#order-dialog").close(); e.target.reset();
+  if (!supplier) return;
+  const numericIds = orders.map(o => Number(String(o.id).match(/\d+$/)?.[0]) || 0);
+  const next = Math.max(1048, ...numericIds) + 1;
+  const newOrder = {
+    id:`PO-${next}`,
+    project:String(data.get("project")).trim(),
+    category:String(data.get("category")),
+    supplier:supplier.name,
+    quantity:Number(data.get("quantity")),
+    lead:supplier.lead,
+    risk:supplierRisk(supplier),
+    status:"Purchase request",
+    requiredDate:String(data.get("requiredDate")),
+    notes:String(data.get("notes")).trim()
+  };
+  orders.push(newOrder);
+  save();
+  render();
+  e.target.reset();
+  $("#order-dialog").close();
+  showToast(`${newOrder.id} created`);
 });
 
 document.addEventListener("click", (e) => {
-  if (e.target.dataset.detail) openOrderDetail(e.target.dataset.detail);
+  const target = e.target.closest("[data-detail]");
+  if (target) openOrderDetail(target.dataset.detail);
+});
+
+window.addEventListener("hashchange", () => {
+  const match = location.hash.match(/^#order=(.+)$/);
+  if (match) openOrderDetail(decodeURIComponent(match[1]));
 });
 
 populateFilters();
 render();
+const initialOrder = location.hash.match(/^#order=(.+)$/);
+if (initialOrder) openOrderDetail(decodeURIComponent(initialOrder[1]));
